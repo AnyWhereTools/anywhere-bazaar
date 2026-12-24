@@ -77,12 +77,12 @@ def metadata(manifest, tree):
     """Catalog checks only; AnyWhere's native validator remains authoritative."""
     require(isinstance(manifest, dict), "manifest.json must be an object")
     schema = manifest.get("schemaVersion", 1)
-    require(type(schema) is int and 1 <= schema <= 4, "Supported schemaVersion: 1..4")
+    require(type(schema) is int and 1 <= schema <= 5, "Supported schemaVersion: 1..5")
     require(text(manifest.get("name")), "Missing pack name")
     for field in ("author", "description", "icon"):
         require(manifest.get(field) is None or isinstance(manifest[field], str), f"Invalid {field}")
     api = manifest.get("uiApiVersion")
-    require(api is None or (type(api) is int and api == 1 and schema == 4), "Unsupported UI API")
+    require(api is None or (type(api) is int and api == 1 and schema >= 4), "Unsupported UI API")
 
     def resource(path):
         require(text(path) and not path.startswith("/") and "\\" not in path and
@@ -104,17 +104,38 @@ def metadata(manifest, tree):
         menu = action.get("contextMenu", True)
         ui, launcher = action.get("ui"), action.get("launcher")
         require(type(menu) is bool, "contextMenu must be boolean")
-        require(menu or launcher is not None, "Action needs a context menu or launcher entry")
+        commands = action.get("commands")
+        require(menu or launcher is not None or commands is not None, "Action needs an entry point")
         capabilities = action.get("capabilities", [])
         require(isinstance(capabilities, list) and all(
-            isinstance(c, str) and c in {"clipboard.write", "task.run", "documents", "launcher.entries", "notifications"} for c in capabilities),
+            isinstance(c, str) and c in {"clipboard.write", "task.run", "documents", "launcher.entries", "notifications", "polling"} for c in capabilities),
             "Unsupported capability")
-        require(schema == 4 or (ui is None and launcher is None and menu and not capabilities),
-                "Tool fields require schemaVersion 4")
+        require(schema >= 4 or (ui is None and launcher is None and menu and not capabilities),
+                "Tool fields require schemaVersion 4 or later")
+        poll = None
+        if commands is not None:
+            require(schema == 5 and isinstance(commands, dict), "Commands require schemaVersion 5")
+            entry = commands.get("entry")
+            resource(entry)
+            require(entry.endswith((".html", ".htm")), "Expected HTML command entry")
+            operations = commands.get("operations")
+            require(isinstance(operations, dict) and 0 < len(operations) <= 64 and
+                    all(text(name) and isinstance(op, dict) for name, op in operations.items()),
+                    "Invalid command operations")
+            for key in ("poll", "notification", "reconcile"):
+                handler = commands.get(key)
+                require(handler is None or (text(handler) and handler in operations), f"Undeclared {key} handler")
+            poll = commands.get("poll")
+        require(("polling" in capabilities) == (poll is not None), "Polling capability and handler must match")
+        if poll is not None:
+            require(not menu and launcher is not None and ui is not None and action.get("mcp") is None
+                    and poll not in (commands.get("notification"), commands.get("reconcile")),
+                    "Polling requires a launcher UI and a dedicated handler without MCP")
         if action.get("script") is not None:
             resource(action["script"])
         else:
-            require(ui is not None, "Action needs script or ui")
+            require(ui is not None or (commands is not None and not menu and launcher is None),
+                    "Action needs script, UI or a command-only entry")
         require("task.run" not in capabilities or action.get("script") is not None,
                 "task.run requires a script")
         if ui is not None:
@@ -129,7 +150,7 @@ def metadata(manifest, tree):
             require(len({k.strip().lower() for k in keywords}) == len(keywords), "Duplicate keywords")
         if menu:
             types.add("finder")
-        if ui is not None or launcher is not None:
+        if ui is not None or launcher is not None or commands is not None:
             types.add("tool")
     workflows = manifest.get("workflows", [])
     require(isinstance(workflows, list), "workflows must be an array")

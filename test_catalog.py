@@ -49,11 +49,31 @@ class CatalogTests(unittest.TestCase):
                 catalog.metadata(bad, files)
         with self.assertRaisesRegex(ValueError, "symlinks"):
             catalog.metadata(manifest, {**files, "panel.html": "120000"})
-        for bad in ({**manifest, "schemaVersion": True}, {**manifest, "schemaVersion": 5},
+        for bad in ({**manifest, "schemaVersion": True}, {**manifest, "schemaVersion": 6},
                     {**manifest, "actions": manifest["actions"] * 2},
                     {**manifest, "workflows": [{"id": "f", "title": "F", "steps": [{"action": "absent"}]}]}):
             with self.assertRaises(ValueError):
                 catalog.metadata(bad, files)
+
+    def test_polling_requires_a_v5_launcher_and_declared_worker(self):
+        files = {"manifest.json": "100644", "panel.html": "100644", "worker.html": "100644"}
+        commands = {"entry": "worker.html", "poll": "check", "operations": {
+            "check": {"description": "Check", "inputSchema": {"type": "object"}, "readOnly": False}}}
+        action = {"id": "poll", "title": "Poll", "contextMenu": False, "launcher": {},
+                  "ui": {"entry": "panel.html"}, "capabilities": ["polling"], "commands": commands}
+        manifest = {"name": "Poll", "schemaVersion": 5, "uiApiVersion": 1, "actions": [action]}
+        self.assertEqual(catalog.metadata(manifest, files)["types"], ["tool"])
+        with self.assertRaises(ValueError):
+            catalog.metadata({**manifest, "schemaVersion": 4}, files)
+        for changes in ({"commands": None}, {"capabilities": []}, {"contextMenu": True},
+                        {"launcher": None}, {"ui": None}, {"mcp": {}},
+                        {"commands": {**commands, "poll": "unknown"}},
+                        {"commands": {**commands, "notification": "check"}},
+                        {"commands": {**commands, "entry": "../worker.html"}}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                catalog.metadata({**manifest, "actions": [{**action, **changes}]}, files)
+        with self.assertRaisesRegex(ValueError, "symlinks"):
+            catalog.metadata(manifest, {**files, "worker.html": "120000"})
 
     def test_remote_resolution_pins_every_resource(self):
         entry = {"id": "dev.example", "repository": "https://github.com/dev/example"}
