@@ -28,6 +28,19 @@
       ]
     },
     {
+      "id": "appdev.tapd-reminder",
+      "repository": "https://github.com/AnyWhereTools/anywhere-tapd-reminder",
+      "revision": "fa140e701174b28c0956c405d8d64a10a223b2d2",
+      "name": "TAPD Bug 提醒",
+      "description": "按项目和时段检查分配给我的 TAPD 缺陷，默认每 30 秒一次。需要支持后台轮询（polling）的 AnyWhere，v0.1.0 暂不支持。",
+      "author": "AnyWhere",
+      "icon": "ladybug.fill",
+      "manifestSchemaVersion": 5,
+      "types": [
+        "tool"
+      ]
+    },
+    {
       "id": "appdev.todo",
       "repository": "https://github.com/AnyWhereTools/anywhere-todo",
       "revision": "e44534847fcc2f0ad38f248bc5f2c6b88d00dd75",
